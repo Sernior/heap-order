@@ -11,6 +11,9 @@ For the first k elements of a heap of n elements:
   12,666 for n = 10^7).
 - Space: O(k). The frontier holds at most k + 1 elements.
 
+It only handles the default heap: a max-heap of int, as built by std::ranges::make_heap(h) with
+std::ranges::less and std::identity. The view takes any comparator and projection.
+
 In Debug builds the is_heap assertion adds O(n).
 */
 
