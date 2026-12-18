@@ -1,0 +1,214 @@
+// Tests of the view. The comments Dn refer to the design decisions.
+#include "heap_order.hpp"
+
+#include "check.hpp"
+#include "heap_order_algorithm_example.hpp"
+
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <concepts>
+#include <cstddef>
+#include <cstdlib>
+#include <functional>
+#include <random>
+#include <ranges>
+#include <string>
+#include <utility>
+#include <vector>
+
+using heap_order::baseline::returnkElements;
+namespace hv = heap_order::views;
+using ints = std::vector<int>;
+
+// ---- What the types must satisfy -------------------------------------------------------------
+
+using view_t = decltype(std::declval<ints&>() | hv::heap_order);
+using iterator_t = std::ranges::iterator_t<view_t>;
+
+static_assert(std::ranges::view<view_t>);
+static_assert(std::ranges::input_range<view_t>);
+static_assert(!std::ranges::forward_range<view_t>);   // D7: input only
+static_assert(!std::ranges::borrowed_range<view_t>);  // the iterator refers to the view
+static_assert(std::copyable<view_t>);                 // D7: the view does not own the frontier
+static_assert(std::ranges::input_range<view_t const>);  // D7: const-iterable
+static_assert(std::movable<iterator_t>);
+static_assert(!std::copyable<iterator_t>);  // D7: copying it would copy the frontier
+
+// D8: the reference type is that of the underlying range.
+static_assert(std::same_as<std::ranges::range_reference_t<view_t>, int&>);
+static_assert(
+    std::same_as<
+        std::ranges::range_reference_t<decltype(std::declval<ints const&>() | hv::heap_order)>,
+        int const&>);
+
+// ---- Behaviour -------------------------------------------------------------------------------
+
+template <class R>
+ints collect(R&& r) {
+    ints out;
+    for (int const x : r)
+        out.push_back(x);
+    return out;
+}
+
+ints random_ints(std::mt19937& rng, std::size_t n) {
+    ints v(n);
+    for (int& x : v)
+        x = static_cast<int>(rng() % 41) - 20;
+    return v;
+}
+
+void random_heaps() {
+    std::mt19937 rng(2);
+    for (int t = 0; t < 20000; ++t) {
+        ints h = random_ints(rng, 1 + rng() % 60);
+        std::ranges::make_heap(h);
+        ints const before = h;
+        auto const k = static_cast<std::ptrdiff_t>(1 + rng() % h.size());
+
+        CHECK(collect(h | hv::heap_order | std::views::take(k)) == returnkElements(h, k));
+
+        ints sorted = h;
+        std::ranges::sort(sorted, std::ranges::greater{});
+        CHECK(collect(h | hv::heap_order) == sorted);
+        CHECK(h == before);  // the heap is not modified
+
+        std::ranges::make_heap(h, std::ranges::greater{});
+        std::ranges::sort(sorted);
+        CHECK(collect(h | hv::heap_order(std::ranges::greater{})) == sorted);
+    }
+}
+
+void small_ranges() {
+    ints empty;
+    CHECK(collect(empty | hv::heap_order).empty());
+    ints one{7};
+    CHECK(collect(one | hv::heap_order) == ints{7});
+    CHECK(collect(one | hv::heap_order | std::views::take(5)) == ints{7});
+}
+
+struct task {
+    int priority;
+    std::string note;
+};
+
+// Same comparator and projection as make_heap. D8: data outside the key can be modified.
+void projection() {
+    std::vector<task> tasks{{3, ""}, {5, ""}, {1, ""}, {4, ""}, {2, ""}};
+    std::ranges::make_heap(tasks, std::ranges::less{}, &task::priority);
+
+    ints priorities;
+    for (task const& t : tasks | hv::heap_order(std::ranges::less{}, &task::priority))
+        priorities.push_back(t.priority);
+    CHECK(priorities == ints{5, 4, 3, 2, 1});
+
+    for (task& t :
+         tasks | hv::heap_order(std::ranges::less{}, &task::priority) | std::views::take(2))
+        t.note = "next";
+    for (task const& t : tasks)
+        CHECK((t.note == "next") == (t.priority >= 4));
+}
+
+void iterating_again() {
+    ints h{9, 7, 8, 3, 5, 6, 1};
+    ints const sorted{9, 8, 7, 6, 5, 3, 1};
+
+    auto v = h | hv::heap_order;
+    CHECK(collect(v) == sorted);
+    CHECK(collect(v) == sorted);  // D7: every begin() starts from the root
+
+    auto const cv = v;
+    CHECK(collect(cv) == sorted);
+
+    auto first = v.begin();
+    auto second = v.begin();
+    ++first;
+    CHECK(*first == 8 && *second == 9);  // independent iterators
+}
+
+// A lambda with captures is not assignable, but the view still has to be.
+void comparator_with_captures(int const pivot) {
+    auto closest_to_pivot = [pivot](int a, int b) {
+        return std::abs(a - pivot) > std::abs(b - pivot);
+    };
+    static_assert(!std::movable<decltype(closest_to_pivot)>);
+
+    ints h{1, 9, 5, 6, 3};
+    std::ranges::make_heap(h, closest_to_pivot);
+    auto v = h | hv::heap_order(closest_to_pivot);
+    static_assert(std::ranges::view<decltype(v)>);
+    CHECK(collect(v | std::views::take(3)) == ints{5, 6, 3});
+
+    auto other = h | hv::heap_order(closest_to_pivot);
+    v = other;
+    CHECK(collect(v | std::views::take(1)) == ints{5});
+}
+
+// D3: the precondition applies from begin(), so the heap may change before it.
+void heap_changed_before_begin() {
+    ints h{9, 7, 8};
+    auto v = h | hv::heap_order;
+    h.push_back(10);
+    std::ranges::push_heap(h);
+    CHECK(collect(v) == ints{10, 9, 8, 7});
+}
+
+void composition() {
+    ints const h{9, 7, 8, 3, 5, 6, 1};
+    CHECK(collect(h | hv::heap_order | std::views::take_while([](int x) { return x >= 6; })) ==
+          ints{9, 8, 7, 6});
+    CHECK(collect(h | hv::heap_order | std::views::filter([](int x) { return x % 2 == 1; })) ==
+          ints{9, 7, 5, 3, 1});
+    CHECK(collect(ints{9, 7, 8, 3} | hv::heap_order) == ints{9, 8, 7, 3});  // owns a temporary
+    CHECK((h | hv::heap_order | std::views::take(3) | std::ranges::to<std::vector>()) ==
+          ints{9, 8, 7});
+    CHECK(std::ranges::min(h | hv::heap_order | std::views::take(3)) == 7);
+}
+
+// The cost of the first k elements depends on k only, not on the size of the heap.
+void cost_depends_on_k() {
+    std::mt19937 rng(3);
+    for (std::size_t const n : {std::size_t{1000}, std::size_t{1000000}}) {
+        ints h(n);
+        for (int& x : h)
+            x = static_cast<int>(rng() >> 1);
+        std::ranges::make_heap(h);
+        for (int const k : {1, 10, 100}) {
+            long comparisons = 0;
+            auto counting_less = [&comparisons](int a, int b) {
+                ++comparisons;
+                return a < b;
+            };
+            int taken = 0;
+            for ([[maybe_unused]] int const x :
+                 h | hv::heap_order(counting_less) | std::views::take(k))
+                ++taken;
+            CHECK(taken == k);
+            CHECK(static_cast<double>(comparisons) <= 4.0 * k * std::log2(k + 1.0));
+        }
+    }
+}
+
+// D5: usable in constant expressions.
+constexpr std::array<int, 3> top3() {
+    ints h{4, 9, 1, 7, 3, 8, 2};
+    std::ranges::make_heap(h);
+    std::array<int, 3> out{};
+    std::size_t i = 0;
+    for (int const x : h | hv::heap_order | std::views::take(3))
+        out[i++] = x;
+    return out;
+}
+static_assert(top3() == std::array{9, 8, 7});
+
+int main() {
+    random_heaps();
+    small_ranges();
+    projection();
+    iterating_again();
+    comparator_with_captures(5);
+    heap_changed_before_begin();
+    composition();
+    cost_depends_on_k();
+}

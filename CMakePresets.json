@@ -1,0 +1,40 @@
+{
+  "version": 6,
+  "configurePresets": [
+    {
+      "name": "base",
+      "hidden": true,
+      "generator": "Ninja",
+      "binaryDir": "${sourceDir}/build/${presetName}",
+      "cacheVariables": { "CMAKE_BUILD_TYPE": "Debug" }
+    },
+    {
+      "name": "gcc",
+      "inherits": "base",
+      "cacheVariables": { "CMAKE_CXX_COMPILER": "g++-15", "HEAP_ORDER_SANITIZE": "ON" }
+    },
+    {
+      "name": "clang-libcxx",
+      "inherits": "base",
+      "cacheVariables": {
+        "CMAKE_CXX_COMPILER": "clang++-22",
+        "CMAKE_CXX_FLAGS": "-stdlib=libc++",
+        "HEAP_ORDER_SANITIZE": "ON"
+      }
+    },
+    {
+      "name": "clang-tidy",
+      "inherits": "base",
+      "cacheVariables": { "CMAKE_CXX_COMPILER": "clang++-22", "HEAP_ORDER_CLANG_TIDY": "ON" }
+    }
+  ],
+  "buildPresets": [
+    { "name": "gcc",          "configurePreset": "gcc" },
+    { "name": "clang-libcxx", "configurePreset": "clang-libcxx" },
+    { "name": "clang-tidy",   "configurePreset": "clang-tidy" }
+  ],
+  "testPresets": [
+    { "name": "gcc",          "configurePreset": "gcc",          "output": { "outputOnFailure": true } },
+    { "name": "clang-libcxx", "configurePreset": "clang-libcxx", "output": { "outputOnFailure": true } }
+  ]
+}
