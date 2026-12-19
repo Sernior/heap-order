@@ -67,7 +67,11 @@ public:
 private:
     iterator_type heap_begin_;
     iterator_type heap_end_;
+
+    // In the future this could be generilized to a custom allocator, but for now we just use
+    // std::vector.
     std::vector<difference_type> frontier_;
+
     std::reference_wrapper<Compare const> comp_;
     std::reference_wrapper<Proj const> proj_;
 
