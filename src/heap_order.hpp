@@ -8,6 +8,7 @@
 #include <vector>
 
 namespace heap_order {
+namespace detail {
 
 template <typename Val, typename Compare = std::ranges::less, typename Proj = std::identity>
 requires std::ranges::random_access_range<Val> &&
@@ -84,6 +85,8 @@ private:
         priority_queue_;
 };
 
+} // namespace detail
+
 template <std::ranges::view Val, typename Compare = std::ranges::less,
           typename Proj = std::identity>
 requires std::ranges::random_access_range<Val const> &&
@@ -95,7 +98,7 @@ public:
         : base_(std::move(base)), comp_(std::move(comp)), proj_(std::move(proj)) {}
 
     auto begin() const {
-        return heap_order_iterator<Val const, Compare, Proj>(base_, comp_, proj_);
+        return detail::heap_order_iterator<Val const, Compare, Proj>(base_, comp_, proj_);
     }
 
     constexpr std::default_sentinel_t end() const noexcept { return std::default_sentinel; }
@@ -110,7 +113,7 @@ template <typename Val, typename Compare = std::ranges::less, typename Proj = st
 heap_order_view(Val&&, Compare = {}, Proj = {})
     -> heap_order_view<std::views::all_t<Val>, Compare, Proj>;
 
-namespace views {
+namespace detail {
 template <typename Compare = std::ranges::less, typename Proj = std::identity>
 struct heap_order_closure
     : public std::ranges::range_adaptor_closure<heap_order_closure<Compare, Proj>> {
@@ -142,7 +145,10 @@ struct heap_order_fn : std::ranges::range_adaptor_closure<heap_order_fn> {
     }
 };
 
-inline constexpr heap_order_fn heap_order{};
+} // namespace detail
+
+namespace views {
+inline constexpr detail::heap_order_fn heap_order{};
 
 } // namespace views
 
