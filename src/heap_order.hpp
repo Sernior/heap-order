@@ -5,6 +5,7 @@
 #include <iterator>
 #include <memory>
 #include <optional>
+#include <queue>
 #include <ranges>
 #include <type_traits>
 #include <utility>
@@ -189,6 +190,13 @@ struct heap_order_fn : std::ranges::range_adaptor_closure<heap_order_fn> {
     requires(!std::ranges::range<Compare>)
     constexpr auto operator()(Compare comp, Proj proj = {}) const {
         return heap_order_closure<Compare, Proj>(std::move(comp), std::move(proj));
+    }
+
+    // TODO: support std::priority_queue. Without this overload the queue would be taken as a
+    // comparator by the overload above.
+    template <typename T, typename Container, typename Compare>
+    constexpr auto operator()(std::priority_queue<T, Container, Compare> const& /*queue*/) const {
+        static_assert(false, "heap_order does not support std::priority_queue yet");
     }
 };
 
