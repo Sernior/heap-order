@@ -2,7 +2,6 @@ cmake_minimum_required(VERSION 3.25)
 project(heap_order LANGUAGES CXX)
 
 option(HEAP_ORDER_SANITIZE "Build the tests with AddressSanitizer and UBSan" OFF)
-option(HEAP_ORDER_VIEW_TESTS "Build the tests of the view in src/heap_order.hpp" OFF)
 option(HEAP_ORDER_CLANG_TIDY "Run clang-tidy (.clang-tidy) on the tests while building" OFF)
 
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
@@ -41,9 +40,7 @@ endfunction()
 
 heap_order_add_test(baseline_test tests/baseline_test.cpp tests/baseline_include_test.cpp)
 
-if(HEAP_ORDER_VIEW_TESTS)
-  heap_order_add_test(heap_order_test tests/heap_order_test.cpp)
-endif()
+heap_order_add_test(heap_order_test tests/heap_order_test.cpp)
 
 # Targets "format" (rewrites the files) and "format-check" (only reports).
 find_program(HEAP_ORDER_CLANG_FORMAT_EXE NAMES clang-format-22 clang-format)

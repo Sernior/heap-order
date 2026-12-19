@@ -11,6 +11,8 @@
 #include <cstddef>
 #include <cstdlib>
 #include <functional>
+#include <iterator>
+#include <numeric>
 #include <random>
 #include <ranges>
 #include <string>
@@ -145,6 +147,43 @@ void comparator_with_captures(int const pivot) {
     CHECK(collect(v | std::views::take(1)) == ints{5});
 }
 
+// The user may also keep the comparator and pass a reference to it.
+void comparator_by_reference() {
+    ints const h{9, 7, 8, 3, 5};
+    int calls = 0;
+    auto counting_less = [&calls](int a, int b) {
+        ++calls;
+        return a < b;
+    };
+    CHECK(collect(h | hv::heap_order(std::ref(counting_less)) | std::views::take(3)) ==
+          ints{9, 8, 7});
+    CHECK(calls > 0);
+}
+
+struct copy_counting_less {
+    int* copies;
+
+    explicit copy_counting_less(int& counter) : copies(&counter) {}
+    copy_counting_less(copy_counting_less const& other) : copies(other.copies) { ++*copies; }
+    copy_counting_less(copy_counting_less&&) = default;
+    copy_counting_less& operator=(copy_counting_less const&) = default;
+    copy_counting_less& operator=(copy_counting_less&&) = default;
+    ~copy_counting_less() = default;
+
+    bool operator()(int a, int b) const { return a < b; }
+};
+
+// Iterating must not copy the comparator, which may be expensive to copy.
+void comparator_is_not_copied() {
+    ints h(1000);
+    std::iota(h.rbegin(), h.rend(), 0);
+    int copies = 0;
+    auto v = h | hv::heap_order(copy_counting_less(copies));
+    copies = 0;
+    CHECK(std::ranges::distance(v) == 1000);
+    CHECK(copies == 0);
+}
+
 // D3: the precondition applies from begin(), so the heap may change before it.
 void heap_changed_before_begin() {
     ints h{9, 7, 8};
@@ -164,6 +203,12 @@ void composition() {
     CHECK((h | hv::heap_order | std::views::take(3) | std::ranges::to<std::vector>()) ==
           ints{9, 8, 7});
     CHECK(std::ranges::min(h | hv::heap_order | std::views::take(3)) == 7);
+}
+
+// Two adaptors can be joined before there is a heap.
+void adaptor_composition() {
+    auto const top3 = hv::heap_order | std::views::take(3);
+    CHECK(collect(ints{9, 7, 8, 3, 5} | top3) == ints{9, 8, 7});
 }
 
 // The cost of the first k elements depends on k only, not on the size of the heap.
@@ -208,6 +253,9 @@ int main() {
     projection();
     iterating_again();
     comparator_with_captures(5);
+    comparator_by_reference();
+    comparator_is_not_copied();
+    adaptor_composition();
     heap_changed_before_begin();
     composition();
     cost_depends_on_k();
