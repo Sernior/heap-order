@@ -12,6 +12,7 @@
 #include <cstdlib>
 #include <functional>
 #include <iterator>
+#include <list>
 #include <numeric>
 #include <random>
 #include <ranges>
@@ -43,6 +44,14 @@ static_assert(
     std::same_as<
         std::ranges::range_reference_t<decltype(std::declval<ints const&>() | hv::heap_order)>,
         int const&>);
+
+// A range that cannot be a heap is rejected, and the answer is "no", not a compilation error.
+template <class R>
+concept accepts_heap_order = requires(R&& r) { std::forward<R>(r) | hv::heap_order; };
+
+static_assert(accepts_heap_order<ints&>);
+static_assert(!accepts_heap_order<std::list<int>&>);               // not random access
+static_assert(!accepts_heap_order<decltype(std::views::iota(0))>);  // no end
 
 // ---- Behaviour -------------------------------------------------------------------------------
 
@@ -205,6 +214,44 @@ void composition() {
     CHECK(std::ranges::min(h | hv::heap_order | std::views::take(3)) == 7);
 }
 
+// The elements of the range may be temporaries, created each time they are read.
+void elements_by_value() {
+    ints const h{9, 7, 8, 3, 5};
+    auto doubled = h | std::views::transform([](int x) { return 2 * x; });
+    CHECK(collect(doubled | hv::heap_order) == ints{18, 16, 14, 10, 6});
+
+    // Long enough to be allocated, so that AddressSanitizer sees a dangling reference.
+    auto words = h | std::views::transform(
+                         [](int x) { return std::string(40, static_cast<char>('a' + x)); });
+    std::string initials;
+    for (std::string const& word : words | hv::heap_order)
+        initials += word.front();
+    CHECK(initials == "jihfd");
+}
+
+void end_of_another_type() {
+    auto r = std::views::iota(0, 5L) | std::views::transform([](int x) { return 10 - x; });
+    static_assert(!std::ranges::common_range<decltype(r)>);
+    CHECK(collect(r | hv::heap_order) == ints{10, 9, 8, 7, 6});
+}
+
+void size_empty_and_base() {
+    ints h{9, 7, 8};
+    auto v = h | hv::heap_order;
+    CHECK(v.size() == 3);
+    CHECK(!v.empty());
+    CHECK(&v.base().base() == &h);
+    CHECK((ints{} | hv::heap_order).empty());
+    CHECK((ints{9, 7, 8} | hv::heap_order).base().base() == ints{9, 7, 8});  // moves the heap out
+}
+
+// As in std::ranges::sort(r, {}, projection).
+void default_comparator_with_projection() {
+    ints const h{1, 3, 2};
+    CHECK(collect(h | hv::heap_order({}, std::negate{})) == ints{1, 2, 3});
+    CHECK(collect(hv::heap_order(h, {}, std::negate{})) == ints{1, 2, 3});
+}
+
 // Two adaptors can be joined before there is a heap.
 void adaptor_composition() {
     auto const top3 = hv::heap_order | std::views::take(3);
@@ -256,6 +303,10 @@ int main() {
     comparator_by_reference();
     comparator_is_not_copied();
     adaptor_composition();
+    elements_by_value();
+    end_of_another_type();
+    size_empty_and_base();
+    default_comparator_with_projection();
     heap_changed_before_begin();
     composition();
     cost_depends_on_k();
