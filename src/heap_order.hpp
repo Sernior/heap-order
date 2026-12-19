@@ -1,8 +1,8 @@
 #pragma once
+#include <algorithm>
 #include <cassert>
 #include <functional>
 #include <iterator>
-#include <queue>
 #include <ranges>
 #include <utility>
 #include <vector>
@@ -23,66 +23,64 @@ public:
     using difference_type = std::ranges::range_difference_t<Val>;
     using iterator_concept = std::input_iterator_tag;
 
-    explicit heap_order_iterator(Val& heap, Compare comp = {}, Proj proj = {})
+    constexpr explicit heap_order_iterator(Val& heap, Compare const& comp, Proj const& proj)
         : heap_begin_(std::ranges::begin(heap)), heap_end_(std::ranges::end(heap)),
-          priority_queue_(IndexComparator{heap_begin_, comp, proj}) {
+          comp_(std::ref(comp)), proj_(std::ref(proj)) {
         if (heap_begin_ != heap_end_) {
-            priority_queue_.push(0);
+            frontier_.push_back(0);
         }
     }
 
-    heap_order_iterator(heap_order_iterator&&) = default;
+    constexpr heap_order_iterator(heap_order_iterator&&) = default;
 
-    heap_order_iterator& operator=(heap_order_iterator&&) = default;
+    constexpr heap_order_iterator& operator=(heap_order_iterator&&) = default;
 
     heap_order_iterator(heap_order_iterator const&) = delete;
 
     heap_order_iterator& operator=(heap_order_iterator const&) = delete;
 
-    std::ranges::range_reference_t<Val> operator*() const {
-        return heap_begin_[priority_queue_.top()];
+    constexpr std::ranges::range_reference_t<Val> operator*() const {
+        return heap_begin_[frontier_.front()];
     }
 
-    bool operator==(std::default_sentinel_t) const noexcept { return priority_queue_.empty(); }
+    constexpr bool operator==(std::default_sentinel_t) const noexcept { return frontier_.empty(); }
 
-    heap_order_iterator& operator++() {
-        assert(!priority_queue_.empty() && "Incrementing past the end of the heap_order_iterator");
-        difference_type current_index = priority_queue_.top();
-        priority_queue_.pop();
+    constexpr heap_order_iterator& operator++() {
+        assert(!frontier_.empty() && "Incrementing past the end of the heap_order_iterator");
+        difference_type current_index = frontier_.front();
+        std::ranges::pop_heap(frontier_, comp_, projection());
+        frontier_.pop_back();
 
         difference_type left_child_index = 2 * current_index + 1;
         difference_type right_child_index = 2 * current_index + 2;
 
         if (left_child_index < std::distance(heap_begin_, heap_end_))
-            priority_queue_.push(left_child_index);
+            push(left_child_index);
 
         if (right_child_index < std::distance(heap_begin_, heap_end_))
-            priority_queue_.push(right_child_index);
+            push(right_child_index);
         return *this;
     }
 
-    void operator++(int) { ++(*this); }
+    constexpr void operator++(int) { ++(*this); }
 
 private:
     iterator_type heap_begin_;
     iterator_type heap_end_;
+    std::vector<difference_type> frontier_;
+    std::reference_wrapper<Compare const> comp_;
+    std::reference_wrapper<Proj const> proj_;
 
-    // The priority queue holds indices into the heap, not the values themselves.
-    // So we need a comparator that compares the values at those indices in the heap.
-    struct IndexComparator {
-        iterator_type heap_begin_;
-        Compare comp_;
-        Proj proj_;
+    constexpr void push(difference_type index) {
+        frontier_.push_back(index);
+        std::ranges::push_heap(frontier_, comp_, projection());
+    }
 
-        bool operator()(difference_type lhs, difference_type rhs) const {
-            return std::invoke(comp_, std::invoke(proj_, heap_begin_[lhs]),
-                               std::invoke(proj_, heap_begin_[rhs]));
-        }
-    };
-
-    // vector should be replaced with a custom allocator in the future.
-    std::priority_queue<difference_type, std::vector<difference_type>, IndexComparator>
-        priority_queue_;
+    constexpr auto projection() const {
+        return [this](difference_type index) -> decltype(auto) {
+            return std::invoke(proj_, heap_begin_[index]);
+        };
+    }
 };
 
 } // namespace detail
@@ -94,10 +92,10 @@ requires std::ranges::random_access_range<Val const> &&
                                          std::projected<std::ranges::iterator_t<Val const>, Proj>>
 class heap_order_view : public std::ranges::view_interface<heap_order_view<Val, Compare, Proj>> {
 public:
-    explicit heap_order_view(Val base, Compare comp = {}, Proj proj = {})
+    constexpr explicit heap_order_view(Val base, Compare comp = {}, Proj proj = {})
         : base_(std::move(base)), comp_(std::move(comp)), proj_(std::move(proj)) {}
 
-    auto begin() const {
+    constexpr auto begin() const {
         return detail::heap_order_iterator<Val const, Compare, Proj>(base_, comp_, proj_);
     }
 
