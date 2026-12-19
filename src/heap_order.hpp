@@ -1,3 +1,9 @@
+// Complexity:
+// - begin(): no comparisons and no projections.
+// - The i-th increment: at most 4 log(i + 1) comparisons and twice as many projections.
+// - The first k elements: O(k log k) time and O(k) space, independent of the size of the heap.
+//   The frontier holds at most k indices (k + 1 when iterating through views::take(k)).
+
 #pragma once
 #include <algorithm>
 #include <cassert>
