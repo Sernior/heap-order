@@ -43,11 +43,13 @@ public:
 
     heap_order_iterator& operator=(heap_order_iterator const&) = delete;
 
-    constexpr std::ranges::range_reference_t<Val> operator*() const {
+    [[nodiscard]] constexpr std::ranges::range_reference_t<Val> operator*() const {
         return heap_begin_[frontier_.front()];
     }
 
-    constexpr bool operator==(std::default_sentinel_t) const noexcept { return frontier_.empty(); }
+    [[nodiscard]] constexpr bool operator==(std::default_sentinel_t) const noexcept {
+        return frontier_.empty();
+    }
 
     constexpr heap_order_iterator& operator++() {
         assert(!frontier_.empty() && "Incrementing past the end of the heap_order_iterator");
@@ -67,6 +69,17 @@ public:
     }
 
     constexpr void operator++(int) { ++(*this); }
+
+    // The position of the current element in the heap.
+    [[nodiscard]] constexpr iterator_type base() const {
+        assert(!frontier_.empty() && "The end of heap_order has no position in the heap");
+        return heap_begin_ + frontier_.front();
+    }
+
+    friend constexpr std::ranges::range_rvalue_reference_t<Val> iter_move(
+        heap_order_iterator const& it) {
+        return std::ranges::iter_move(it.base());
+    }
 
 private:
     iterator_type heap_begin_;
@@ -95,6 +108,9 @@ private:
 template <typename T>
 class movable_box {
 public:
+    constexpr movable_box()
+    requires std::default_initializable<T>
+        : value_(std::in_place) {}
     constexpr explicit movable_box(T value) : value_(std::move(value)) {}
     movable_box(movable_box const&) = default;
     movable_box(movable_box&&) = default;
@@ -111,7 +127,7 @@ public:
         }
         return *this;
     }
-    constexpr T const& operator*() const {
+    [[nodiscard]] constexpr T const& operator*() const {
         return *value_; // NOLINT(bugprone-unchecked-optional-access)
     }
 
@@ -128,6 +144,11 @@ requires std::ranges::random_access_range<Val const> && std::ranges::sized_range
                                          std::projected<std::ranges::iterator_t<Val const>, Proj>>
 class heap_order_view : public std::ranges::view_interface<heap_order_view<Val, Compare, Proj>> {
 public:
+    heap_order_view()
+    requires std::default_initializable<Val> && std::default_initializable<Compare> &&
+                 std::default_initializable<Proj>
+    = default;
+
     constexpr explicit heap_order_view(Val base, Compare comp = {}, Proj proj = {})
         : base_(std::move(base)), comp_(std::move(comp)), proj_(std::move(proj)) {}
 
@@ -148,8 +169,11 @@ public:
     }
     [[nodiscard]] constexpr Val base() && { return std::move(base_); }
 
+    [[nodiscard]] constexpr Compare const& comp() const { return *comp_; }
+    [[nodiscard]] constexpr Proj const& proj() const { return *proj_; }
+
 private:
-    Val base_;
+    Val base_ = Val();
     detail::movable_box<Compare> comp_;
     detail::movable_box<Proj> proj_;
 };
@@ -169,18 +193,25 @@ struct heap_order_closure
         : comp_(std::move(comp)), proj_(std::move(proj)) {}
 
     template <std::ranges::viewable_range R>
-    requires std::ranges::random_access_range<R> && std::ranges::sized_range<R>
-    constexpr auto operator()(R&& r) const {
+    [[nodiscard]] constexpr auto operator()(
+        R&& r) const& -> heap_order_view<std::views::all_t<R>, Compare, Proj> {
         return heap_order_view<std::views::all_t<R>, Compare, Proj>(std::forward<R>(r), comp_,
                                                                     proj_);
+    }
+
+    template <std::ranges::viewable_range R>
+    [[nodiscard]] constexpr auto operator()(
+        R&& r) && -> heap_order_view<std::views::all_t<R>, Compare, Proj> {
+        return heap_order_view<std::views::all_t<R>, Compare, Proj>(
+            std::forward<R>(r), std::move(comp_), std::move(proj_));
     }
 };
 
 struct heap_order_fn : std::ranges::range_adaptor_closure<heap_order_fn> {
     template <std::ranges::viewable_range R, typename Compare = std::ranges::less,
               typename Proj = std::identity>
-    requires std::ranges::random_access_range<R> && std::ranges::sized_range<R>
-    constexpr auto operator()(R&& r, Compare comp = {}, Proj proj = {}) const {
+    [[nodiscard]] constexpr auto operator()(R&& r, Compare comp = {}, Proj proj = {}) const
+        -> heap_order_view<std::views::all_t<R>, Compare, Proj> {
         return heap_order_view<std::views::all_t<R>, Compare, Proj>(
             std::forward<R>(r), std::move(comp), std::move(proj));
     }
@@ -188,7 +219,7 @@ struct heap_order_fn : std::ranges::range_adaptor_closure<heap_order_fn> {
     // heap_order(comp, proj)
     template <typename Compare = std::ranges::less, typename Proj = std::identity>
     requires(!std::ranges::range<Compare>)
-    constexpr auto operator()(Compare comp, Proj proj = {}) const {
+    [[nodiscard]] constexpr auto operator()(Compare comp, Proj proj = {}) const {
         return heap_order_closure<Compare, Proj>(std::move(comp), std::move(proj));
     }
 

@@ -51,7 +51,15 @@ concept accepts_heap_order = requires(R&& r) { std::forward<R>(r) | hv::heap_ord
 
 static_assert(accepts_heap_order<ints&>);
 static_assert(!accepts_heap_order<std::list<int>&>);               // not random access
+struct not_ordered {
+    int x;
+};
+static_assert(!accepts_heap_order<std::vector<not_ordered>&>);
 static_assert(!accepts_heap_order<decltype(std::views::iota(0))>);  // no end
+
+// As the standard views: default constructible when the parts are.
+static_assert(std::default_initializable<heap_order::heap_order_view<std::views::all_t<ints>>>);
+static_assert(!std::default_initializable<heap_order::heap_order_view<std::views::all_t<ints&>>>);
 
 // ---- Behaviour -------------------------------------------------------------------------------
 
@@ -191,6 +199,12 @@ void comparator_is_not_copied() {
     copies = 0;
     CHECK(std::ranges::distance(v) == 1000);
     CHECK(copies == 0);
+
+    // Nor does creating the view from a temporary adaptor.
+    copy_counting_less less(copies);
+    auto w = h | hv::heap_order(std::move(less));
+    CHECK(w.size() == 1000);
+    CHECK(copies == 0);
 }
 
 // D3: the precondition applies from begin(), so the heap may change before it.
@@ -243,6 +257,37 @@ void size_empty_and_base() {
     CHECK(&v.base().base() == &h);
     CHECK((ints{} | hv::heap_order).empty());
     CHECK((ints{9, 7, 8} | hv::heap_order).base().base() == ints{9, 7, 8});  // moves the heap out
+}
+
+// it.base() is the position of the element in the heap.
+void position_in_the_heap() {
+    ints h{9, 7, 8, 3, 5};
+    auto v = h | hv::heap_order;
+    std::vector<std::ptrdiff_t> positions;
+    for (auto it = v.begin(); it != v.end(); ++it)
+        positions.push_back(it.base() - h.begin());
+    CHECK(positions == std::vector<std::ptrdiff_t>{0, 2, 1, 4, 3});
+}
+
+void comparator_and_projection_of_the_view() {
+    ints const h{1, 2, 3};
+    auto v = h | hv::heap_order(std::ranges::greater{}, std::negate{});
+    CHECK(v.comp()(2, 1));
+    CHECK(v.proj()(4) == -4);
+}
+
+// Elements that are tuples of references, kept in two containers.
+void zipped_ranges() {
+    ints priorities{9, 7, 8};
+    std::vector<std::string> names{"a", "b", "c"};
+    auto zipped = std::views::zip(priorities, names);
+    auto v = zipped | hv::heap_order({}, [](auto const& e) { return std::get<0>(e); });
+    static_assert(std::same_as<std::ranges::range_rvalue_reference_t<decltype(v)>,
+                               std::ranges::range_rvalue_reference_t<decltype(zipped)>>);
+    std::string out;
+    for (auto&& [priority, name] : v)
+        out += name;
+    CHECK(out == "acb");
 }
 
 // As in std::ranges::sort(r, {}, projection).
@@ -307,6 +352,9 @@ int main() {
     end_of_another_type();
     size_empty_and_base();
     default_comparator_with_projection();
+    position_in_the_heap();
+    comparator_and_projection_of_the_view();
+    zipped_ranges();
     heap_changed_before_begin();
     composition();
     cost_depends_on_k();
