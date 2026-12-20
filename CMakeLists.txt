@@ -2,7 +2,8 @@ cmake_minimum_required(VERSION 3.25)
 project(heap_order LANGUAGES CXX)
 
 option(HEAP_ORDER_SANITIZE "Build the tests with AddressSanitizer and UBSan" OFF)
-option(HEAP_ORDER_CLANG_TIDY "Run clang-tidy (.clang-tidy) on the tests while building" OFF)
+option(HEAP_ORDER_BENCHMARK "Build the benchmark" OFF)
+option(HEAP_ORDER_CLANG_TIDY "Run clang-tidy (.clang-tidy) on the tests and the benchmark while building" OFF)
 
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
@@ -42,10 +43,23 @@ heap_order_add_test(baseline_test tests/baseline_test.cpp tests/baseline_include
 
 heap_order_add_test(heap_order_test tests/heap_order_test.cpp)
 
+# Not a test: run it by hand, in Release mode and with nothing else running.
+if(HEAP_ORDER_BENCHMARK)
+  add_executable(heap_order_benchmark benchmarks/heap_order_benchmark.cpp)
+  target_link_libraries(heap_order_benchmark PRIVATE heap_order)
+  set_target_properties(heap_order_benchmark PROPERTIES CXX_EXTENSIONS OFF)
+  target_compile_options(heap_order_benchmark PRIVATE -Wall -Wextra -Wpedantic)
+  if(HEAP_ORDER_CLANG_TIDY)
+    set_target_properties(heap_order_benchmark PROPERTIES
+      CXX_CLANG_TIDY ${HEAP_ORDER_CLANG_TIDY_EXE})
+  endif()
+endif()
+
 # Targets "format" (rewrites the files) and "format-check" (only reports).
 find_program(HEAP_ORDER_CLANG_FORMAT_EXE NAMES clang-format-22 clang-format)
 if(HEAP_ORDER_CLANG_FORMAT_EXE)
-  file(GLOB format_files CONFIGURE_DEPENDS src/*.hpp tests/*.hpp tests/*.cpp)
+  file(GLOB format_files CONFIGURE_DEPENDS src/*.hpp tests/*.hpp tests/*.cpp
+    benchmarks/*.cpp)
   add_custom_target(format COMMAND ${HEAP_ORDER_CLANG_FORMAT_EXE} -i ${format_files} VERBATIM)
   add_custom_target(format-check
     COMMAND ${HEAP_ORDER_CLANG_FORMAT_EXE} --dry-run --Werror ${format_files} VERBATIM)

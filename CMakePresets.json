@@ -25,13 +25,46 @@
     {
       "name": "clang-tidy",
       "inherits": "base",
-      "cacheVariables": { "CMAKE_CXX_COMPILER": "clang++-22", "HEAP_ORDER_CLANG_TIDY": "ON" }
+      "cacheVariables": {
+        "CMAKE_CXX_COMPILER": "clang++-22",
+        "HEAP_ORDER_CLANG_TIDY": "ON",
+        "HEAP_ORDER_BENCHMARK": "ON"
+      }
+    },
+    {
+      "name": "benchmark-gcc",
+      "inherits": "base",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release",
+        "CMAKE_CXX_COMPILER": "g++-15",
+        "HEAP_ORDER_BENCHMARK": "ON"
+      }
+    },
+    {
+      "name": "benchmark-clang",
+      "inherits": "base",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release",
+        "CMAKE_CXX_COMPILER": "clang++-22",
+        "CMAKE_CXX_FLAGS": "-stdlib=libc++",
+        "HEAP_ORDER_BENCHMARK": "ON"
+      }
     }
   ],
   "buildPresets": [
     { "name": "gcc",          "configurePreset": "gcc" },
     { "name": "clang-libcxx", "configurePreset": "clang-libcxx" },
-    { "name": "clang-tidy",   "configurePreset": "clang-tidy" }
+    { "name": "clang-tidy",   "configurePreset": "clang-tidy" },
+    {
+      "name": "benchmark-gcc",
+      "configurePreset": "benchmark-gcc",
+      "targets": ["heap_order_benchmark"]
+    },
+    {
+      "name": "benchmark-clang",
+      "configurePreset": "benchmark-clang",
+      "targets": ["heap_order_benchmark"]
+    }
   ],
   "testPresets": [
     { "name": "gcc",          "configurePreset": "gcc",          "output": { "outputOnFailure": true } },
