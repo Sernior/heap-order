@@ -22,10 +22,19 @@
 namespace heap_order {
 namespace detail {
 
+template <typename R, typename Compare, typename Proj>
+concept heap_range =
+    std::ranges::random_access_range<R> && std::ranges::sized_range<R> &&
+    std::indirect_strict_weak_order<Compare const,
+                                    std::projected<std::ranges::iterator_t<R>, Proj const>>;
+
+template <typename V>
+concept simple_view = std::ranges::view<V> && std::ranges::range<V const> &&
+                      std::same_as<std::ranges::iterator_t<V>, std::ranges::iterator_t<V const>> &&
+                      std::same_as<std::ranges::sentinel_t<V>, std::ranges::sentinel_t<V const>>;
+
 template <typename Val, typename Compare = std::ranges::less, typename Proj = std::identity>
-requires std::ranges::random_access_range<Val> && std::ranges::sized_range<Val> &&
-         std::indirect_strict_weak_order<Compare,
-                                         std::projected<std::ranges::iterator_t<Val>, Proj>>
+requires heap_range<Val, Compare, Proj>
 class heap_order_iterator {
 
     using iterator_type = std::ranges::iterator_t<Val>;
@@ -94,7 +103,7 @@ private:
     difference_type size_;
 
     // In the future this could be generilized to a custom allocator, but for now we just use
-    // std::vector.
+    // std::vector (OPEN QUESTION).
     std::vector<difference_type> frontier_;
 
     std::reference_wrapper<Compare const> comp_;
@@ -147,9 +156,7 @@ private:
 
 template <std::ranges::view Val, typename Compare = std::ranges::less,
           typename Proj = std::identity>
-requires std::ranges::random_access_range<Val const> && std::ranges::sized_range<Val const> &&
-         std::indirect_strict_weak_order<Compare,
-                                         std::projected<std::ranges::iterator_t<Val const>, Proj>>
+requires detail::heap_range<Val, Compare, Proj>
 class heap_order_view : public std::ranges::view_interface<heap_order_view<Val, Compare, Proj>> {
 public:
     heap_order_view()
@@ -160,7 +167,15 @@ public:
     constexpr explicit heap_order_view(Val base, Compare comp = {}, Proj proj = {})
         : base_(std::move(base)), comp_(std::move(comp)), proj_(std::move(proj)) {}
 
-    [[nodiscard]] constexpr auto begin() const {
+    [[nodiscard]] constexpr auto begin()
+    requires(!detail::simple_view<Val>)
+    {
+        return detail::heap_order_iterator<Val, Compare, Proj>(base_, *comp_, *proj_);
+    }
+
+    [[nodiscard]] constexpr auto begin() const
+    requires detail::heap_range<Val const, Compare, Proj>
+    {
         return detail::heap_order_iterator<Val const, Compare, Proj>(base_, *comp_, *proj_);
     }
 
@@ -168,7 +183,12 @@ public:
         return std::default_sentinel;
     }
 
-    [[nodiscard]] constexpr auto size() const { return std::ranges::size(base_); }
+    [[nodiscard]] constexpr auto size() { return std::ranges::size(base_); }
+    [[nodiscard]] constexpr auto size() const
+    requires std::ranges::sized_range<Val const>
+    {
+        return std::ranges::size(base_);
+    }
 
     [[nodiscard]] constexpr Val base() const&
     requires std::copy_constructible<Val>

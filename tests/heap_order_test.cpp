@@ -47,6 +47,11 @@ static_assert(
         std::ranges::range_reference_t<decltype(std::declval<ints const&>() | hv::heap_order)>,
         int const&>);
 
+// The same when the view owns the range: const only if the view is const.
+using owning_t = decltype(std::declval<ints>() | hv::heap_order);
+static_assert(std::same_as<std::ranges::range_reference_t<owning_t>, int&>);
+static_assert(std::same_as<std::ranges::range_reference_t<owning_t const>, int const&>);
+
 // A range that cannot be a heap is rejected, and the answer is "no", not a compilation error.
 template <class R>
 concept accepts_heap_order = requires(R&& r) { std::forward<R>(r) | hv::heap_order; };
@@ -166,6 +171,33 @@ void comparator_with_captures(int const pivot) {
     CHECK(collect(v | std::views::take(1)) == ints{5});
 }
 
+// The comparator and the projection are called as const, as in std::views::take_while. If they
+// cannot be, the answer is "no", not a compilation error.
+template <class Compare, class Proj>
+concept accepts_functions = requires(ints& h, Compare comp, Proj proj) {
+    hv::heap_order(h, comp, proj);
+    h | hv::heap_order(comp, proj);
+};
+
+struct mutable_less {
+    int calls = 0;
+    bool operator()(int a, int b) {
+        ++calls;
+        return a < b;
+    }
+};
+struct mutable_identity {
+    int calls = 0;
+    int operator()(int x) {
+        ++calls;
+        return x;
+    }
+};
+static_assert(accepts_functions<std::ranges::less, std::identity>);
+static_assert(!accepts_functions<mutable_less, std::identity>);
+static_assert(!accepts_functions<std::ranges::less, mutable_identity>);
+static_assert(accepts_functions<std::reference_wrapper<mutable_less>, std::identity>);
+
 // The user may also keep the comparator and pass a reference to it.
 void comparator_by_reference() {
     ints const h{9, 7, 8, 3, 5};
@@ -249,6 +281,18 @@ void end_of_another_type() {
     auto r = std::views::iota(0, 5L) | std::views::transform([](int x) { return 10 - x; });
     static_assert(!std::ranges::common_range<decltype(r)>);
     CHECK(collect(r | hv::heap_order) == ints{10, 9, 8, 7, 6});
+}
+
+// As the standard views, heap_order accepts a range that can be iterated only if it is not const.
+void range_not_const_iterable() {
+    auto r = std::views::iota(0, 5L) | std::views::reverse;
+    static_assert(!std::ranges::range<decltype(r) const>);
+    auto v = r | hv::heap_order;
+    static_assert(std::ranges::view<decltype(v)>);
+    static_assert(!std::ranges::range<decltype(v) const>);
+    CHECK(v.size() == 5);
+    CHECK(collect(v) == ints{4, 3, 2, 1, 0});
+    CHECK(collect(v | std::views::take(2)) == ints{4, 3});
 }
 
 void size_empty_and_base() {
@@ -349,9 +393,10 @@ static_assert(std::ranges::view<queue_view_t<queue>>);
 static_assert(std::copyable<queue_view_t<queue&>>);
 static_assert(!std::copyable<queue_view_t<queue>>);  // D10: owns the elements
 
-// D9: the elements are const, as in top(), because modifying them could break the queue.
+// D9: the elements are const, as in top(), because modifying them could break the queue. When the
+// view owns them there is no queue anymore, and they are those of any other range.
 static_assert(std::same_as<std::ranges::range_reference_t<queue_view_t<queue&>>, int const&>);
-static_assert(std::same_as<std::ranges::range_reference_t<queue_view_t<queue>>, int const&>);
+static_assert(std::same_as<std::ranges::range_reference_t<queue_view_t<queue>>, int&>);
 
 queue make_queue() {
     queue q;
@@ -504,6 +549,7 @@ int main() {
     adaptor_composition();
     elements_by_value();
     end_of_another_type();
+    range_not_const_iterable();
     size_empty_and_base();
     default_comparator_with_projection();
     position_in_the_heap();
