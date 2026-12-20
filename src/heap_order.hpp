@@ -8,6 +8,7 @@
 #pragma once
 #include <algorithm>
 #include <cassert>
+#include <concepts>
 #include <functional>
 #include <iterator>
 #include <memory>
@@ -214,6 +215,12 @@ struct heap_order_closure
     }
 };
 
+template <typename Q>
+concept priority_queue_like = requires(Q const& q) {
+    []<typename T, typename Container, typename Compare>(
+        std::priority_queue<T, Container, Compare> const&) {}(q);
+};
+
 struct heap_order_fn : std::ranges::range_adaptor_closure<heap_order_fn> {
     template <std::ranges::viewable_range R, typename Compare = std::ranges::less,
               typename Proj = std::identity>
@@ -225,17 +232,38 @@ struct heap_order_fn : std::ranges::range_adaptor_closure<heap_order_fn> {
 
     // heap_order(comp, proj)
     template <typename Compare = std::ranges::less, typename Proj = std::identity>
-    requires(!std::ranges::range<Compare>)
+    requires(!std::ranges::range<Compare> && !priority_queue_like<Compare>)
     [[nodiscard]] constexpr auto operator()(Compare comp, Proj proj = {}) const {
         return heap_order_closure<Compare, Proj>(std::move(comp), std::move(proj));
     }
 
-    // TODO: support std::priority_queue. Without this overload the queue would be taken as a
-    // comparator by the overload above.
     template <typename T, typename Container, typename Compare>
-    constexpr auto operator()(std::priority_queue<T, Container, Compare> const& /*queue*/) const {
-        static_assert(false, "heap_order does not support std::priority_queue yet");
+    struct queue_access : std::priority_queue<T, Container, Compare> {
+        static constexpr auto& container(auto& queue) { return queue.*(&queue_access::c); }
+        static constexpr auto& comparator(auto& queue) { return queue.*(&queue_access::comp); }
+    };
+
+    template <typename T, typename Container, typename Compare>
+    [[nodiscard]] constexpr auto operator()(std::priority_queue<T, Container, Compare> const& q)
+        const -> heap_order_view<std::ranges::ref_view<Container const>,
+                                 std::reference_wrapper<Compare const>> {
+        using access = queue_access<T, Container, Compare>;
+        return heap_order_view<std::ranges::ref_view<Container const>,
+                               std::reference_wrapper<Compare const>>(
+            access::container(q), std::cref(access::comparator(q)));
     }
+
+    template <typename T, typename Container, typename Compare>
+    [[nodiscard]] constexpr auto operator()(std::priority_queue<T, Container, Compare>&& q) const
+        -> heap_order_view<std::ranges::owning_view<Container>, Compare> {
+        using access = queue_access<T, Container, Compare>;
+        return heap_order_view<std::ranges::owning_view<Container>, Compare>(
+            std::ranges::owning_view<Container>(std::move(access::container(q))),
+            std::move(access::comparator(q)));
+    }
+
+    template <typename T, typename Container, typename Compare>
+    constexpr auto operator()(std::priority_queue<T, Container, Compare> const&&) const = delete;
 };
 
 } // namespace detail

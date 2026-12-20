@@ -10,10 +10,12 @@
 #include <concepts>
 #include <cstddef>
 #include <cstdlib>
+#include <deque>
 #include <functional>
 #include <iterator>
 #include <list>
 #include <numeric>
+#include <queue>
 #include <random>
 #include <ranges>
 #include <string>
@@ -327,6 +329,158 @@ void cost_depends_on_k() {
     }
 }
 
+// ---- std::priority_queue (D9, D10) ------------------------------------------------------------
+
+using queue = std::priority_queue<int>;
+
+template <class Q>
+concept accepts_queue = requires(Q&& q) { hv::heap_order(std::forward<Q>(q)); };
+
+static_assert(accepts_queue<queue&>);
+static_assert(accepts_queue<queue const&>);
+static_assert(accepts_queue<queue>);
+static_assert(!accepts_queue<queue const>);  // can be neither moved from nor referred to
+
+template <class Q>
+using queue_view_t = decltype(hv::heap_order(std::declval<Q>()));
+
+static_assert(std::ranges::view<queue_view_t<queue&>>);
+static_assert(std::ranges::view<queue_view_t<queue>>);
+static_assert(std::copyable<queue_view_t<queue&>>);
+static_assert(!std::copyable<queue_view_t<queue>>);  // D10: owns the elements
+
+// D9: the elements are const, as in top(), because modifying them could break the queue.
+static_assert(std::same_as<std::ranges::range_reference_t<queue_view_t<queue&>>, int const&>);
+static_assert(std::same_as<std::ranges::range_reference_t<queue_view_t<queue>>, int const&>);
+
+queue make_queue() {
+    queue q;
+    for (int const x : {3, 9, 5, 7, 8})
+        q.push(x);
+    return q;
+}
+
+void queue_by_reference() {
+    queue q = make_queue();
+    auto v = hv::heap_order(q);
+    CHECK(collect(v | std::views::take(3)) == ints{9, 8, 7});
+    CHECK(q.size() == 5 && q.top() == 9);  // the queue is not modified
+    CHECK(&*v.begin() == &q.top());        // and its elements are not copied
+
+    q.push(10);  // D3
+    CHECK(collect(v) == ints{10, 9, 8, 7, 5, 3});
+
+    queue const& cq = q;
+    CHECK(collect(hv::heap_order(cq) | std::views::take(1)) == ints{10});
+    CHECK(collect(hv::heap_order(queue{})).empty());
+}
+
+// D10: the view owns the container and the comparator.
+void queue_by_value() {
+    auto v = hv::heap_order(make_queue());
+    CHECK(collect(v) == ints{9, 8, 7, 5, 3});
+    CHECK(collect(std::move(v) | std::views::take(2)) == ints{9, 8});
+
+    queue q = make_queue();
+    CHECK(collect(hv::heap_order(std::move(q)) | std::views::take(2)) == ints{9, 8});
+}
+
+void queue_with_other_container_and_comparator() {
+    std::priority_queue<int, std::deque<int>, std::greater<>> q;
+    for (int const x : {3, 9, 5})
+        q.push(x);
+    CHECK(collect(hv::heap_order(q)) == ints{3, 5, 9});
+    CHECK(collect(hv::heap_order(std::move(q))) == ints{3, 5, 9});
+}
+
+void queue_with_lambda_comparator() {
+    auto closest_to_5 = [pivot = 5](int a, int b) {
+        return std::abs(a - pivot) > std::abs(b - pivot);
+    };
+    std::priority_queue<int, ints, decltype(closest_to_5)> q(closest_to_5);
+    for (int const x : {1, 9, 6, 3, 5})
+        q.push(x);
+    CHECK(collect(hv::heap_order(q) | std::views::take(3)) == ints{5, 6, 3});
+    CHECK(collect(hv::heap_order(std::move(q)) | std::views::take(3)) == ints{5, 6, 3});
+}
+
+struct closest_to {
+    int pivot;
+    bool operator()(int a, int b) const { return std::abs(a - pivot) > std::abs(b - pivot); }
+};
+
+// Assigning to the queue replaces its comparator too, and the view must use the new one.
+void queue_replaced_before_begin() {
+    using closest_queue = std::priority_queue<int, ints, closest_to>;
+    closest_queue q(closest_to{5}, ints{1, 9, 4, 7});
+    closest_queue const other(closest_to{10}, ints{1, 9, 4, 7});
+    auto v = hv::heap_order(q);
+    CHECK(collect(v) == ints{4, 7, 1, 9} || collect(v) == ints{4, 7, 9, 1});
+    q = other;
+    CHECK(collect(v) == ints{9, 7, 4, 1});
+}
+
+struct move_only {
+    int value;
+
+    explicit move_only(int x) : value(x) {}
+    move_only(move_only const&) = delete;
+    move_only(move_only&&) = default;
+    move_only& operator=(move_only const&) = delete;
+    move_only& operator=(move_only&&) = default;
+    ~move_only() = default;
+
+    bool operator<(move_only const& other) const { return value < other.value; }
+};
+
+void queue_of_move_only_elements() {
+    std::priority_queue<move_only> q;
+    for (int const x : {3, 9, 5})
+        q.emplace(x);
+    move_only const* const top = &q.top();
+    CHECK((*hv::heap_order(q).begin()).value == 9);
+
+    auto v = hv::heap_order(std::move(q));
+    CHECK(&*v.begin() == top);  // the container is moved, not its elements
+    ints values;
+    for (move_only const& x : v)
+        values.push_back(x.value);
+    CHECK(values == ints{9, 5, 3});
+}
+
+// A class derived from std::priority_queue is a queue, not a comparator.
+struct derived_queue : queue {
+    using queue::queue;
+};
+
+static_assert(std::same_as<queue_view_t<derived_queue&>, queue_view_t<queue&>>);
+static_assert(std::same_as<queue_view_t<derived_queue const&>, queue_view_t<queue const&>>);
+static_assert(std::same_as<queue_view_t<derived_queue>, queue_view_t<queue>>);
+static_assert(!accepts_queue<derived_queue const>);
+
+void queue_of_derived_class() {
+    derived_queue q(std::less<int>{}, ints{3, 9, 5});
+    CHECK(collect(hv::heap_order(q)) == ints{9, 5, 3});
+    CHECK(collect(hv::heap_order(std::move(q))) == ints{9, 5, 3});
+}
+
+void random_queues() {
+    std::mt19937 rng(4);
+    for (int t = 0; t < 5000; ++t) {
+        queue q;
+        for (int const x : random_ints(rng, rng() % 60)) {
+            q.push(x);
+            if (rng() % 4 == 0)
+                q.pop();
+        }
+        ints const visited = collect(hv::heap_order(q));
+        ints popped;
+        for (; !q.empty(); q.pop())
+            popped.push_back(q.top());
+        CHECK(visited == popped);
+    }
+}
+
 // D5: usable in constant expressions.
 constexpr std::array<int, 3> top3() {
     ints h{4, 9, 1, 7, 3, 8, 2};
@@ -358,4 +512,12 @@ int main() {
     heap_changed_before_begin();
     composition();
     cost_depends_on_k();
+    queue_by_reference();
+    queue_by_value();
+    queue_with_other_container_and_comparator();
+    queue_with_lambda_comparator();
+    queue_replaced_before_begin();
+    queue_of_move_only_elements();
+    queue_of_derived_class();
+    random_queues();
 }
