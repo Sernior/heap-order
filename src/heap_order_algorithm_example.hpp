@@ -24,7 +24,7 @@ In Debug builds the is_heap assertion adds O(n).
 #include <cstddef>
 #include <queue>
 #include <vector>
-namespace heap_order::baseline {
+namespace hop::baseline {
 using namespace std;
 
 inline vector<int> returnkElements(vector<int> const& arr, ptrdiff_t k) {
@@ -59,4 +59,4 @@ inline vector<int> returnkElements(vector<int> const& arr, ptrdiff_t k) {
     }
     return result;
 }
-} // namespace heap_order::baseline
+} // namespace hop::baseline

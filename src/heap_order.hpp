@@ -19,7 +19,7 @@
 #include <utility>
 #include <vector>
 
-namespace heap_order {
+namespace hop { // hop = heap order proposal
 namespace detail {
 
 template <typename R, typename Compare, typename Proj>
@@ -308,4 +308,4 @@ inline constexpr detail::heap_order_fn heap_order{};
 
 } // namespace views
 
-} // namespace heap_order
+} // namespace hop

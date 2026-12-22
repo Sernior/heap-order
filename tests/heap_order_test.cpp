@@ -22,8 +22,8 @@
 #include <utility>
 #include <vector>
 
-using heap_order::baseline::returnkElements;
-namespace hv = heap_order::views;
+using hop::baseline::returnkElements;
+namespace hv = hop::views;
 using ints = std::vector<int>;
 
 // ---- What the types must satisfy -------------------------------------------------------------
@@ -73,8 +73,8 @@ static_assert(!accepts_heap_order<std::vector<not_ordered>&>);
 static_assert(!accepts_heap_order<decltype(std::views::iota(0))>); // no end
 
 // As the standard views: default constructible when the parts are.
-static_assert(std::default_initializable<heap_order::heap_order_view<std::views::all_t<ints>>>);
-static_assert(!std::default_initializable<heap_order::heap_order_view<std::views::all_t<ints&>>>);
+static_assert(std::default_initializable<hop::heap_order_view<std::views::all_t<ints>>>);
+static_assert(!std::default_initializable<hop::heap_order_view<std::views::all_t<ints&>>>);
 
 // ---- Behaviour -------------------------------------------------------------------------------
 

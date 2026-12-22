@@ -31,7 +31,7 @@ struct use_heap_order {
 
     template <class T>
     void operator()(std::vector<T>& heap, std::ptrdiff_t k, auto visit) const {
-        for (T const& x : std::as_const(heap) | heap_order::views::heap_order | std::views::take(k))
+        for (T const& x : std::as_const(heap) | hop::views::heap_order | std::views::take(k))
             visit(x);
     }
 };
