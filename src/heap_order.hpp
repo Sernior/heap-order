@@ -152,6 +152,19 @@ private:
     std::optional<T> value_;
 };
 
+template <std::copyable T>
+class movable_box<T> {
+public:
+    constexpr movable_box()
+    requires std::default_initializable<T>
+        : value_() {}
+    constexpr explicit movable_box(T value) : value_(std::move(value)) {}
+    [[nodiscard]] constexpr T const& operator*() const noexcept { return value_; }
+
+private:
+    [[no_unique_address]] T value_;
+};
+
 } // namespace detail
 
 template <std::ranges::view Val, typename Compare = std::ranges::less,
@@ -165,7 +178,7 @@ public:
     = default;
 
     constexpr explicit heap_order_view(Val base, Compare comp = {}, Proj proj = {})
-        : base_(std::move(base)), comp_(std::move(comp)), proj_(std::move(proj)) {}
+        : comp_(std::move(comp)), proj_(std::move(proj)), base_(std::move(base)) {}
 
     [[nodiscard]] constexpr auto begin()
     requires(!detail::simple_view<Val>)
@@ -201,9 +214,9 @@ public:
     [[nodiscard]] constexpr Proj const& proj() const { return *proj_; }
 
 private:
+    [[no_unique_address]] detail::movable_box<Compare> comp_;
+    [[no_unique_address]] detail::movable_box<Proj> proj_;
     Val base_ = Val();
-    detail::movable_box<Compare> comp_;
-    detail::movable_box<Proj> proj_;
 };
 
 template <typename Val, typename Compare = std::ranges::less, typename Proj = std::identity>

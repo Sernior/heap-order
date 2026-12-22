@@ -40,6 +40,14 @@ static_assert(std::ranges::input_range<view_t const>);  // D7: const-iterable
 static_assert(std::movable<iterator_t>);
 static_assert(!std::copyable<iterator_t>);  // D7: copying it would copy the frontier
 
+// As small as the standard views: a comparator or a projection with no state takes no space (the
+// recommended practice of [range.move.wrap], and [[no_unique_address]], which GCC and Clang honor).
+static_assert(sizeof(view_t) == sizeof(std::ranges::ref_view<ints>));
+inline constexpr auto less_than_pivot = [pivot = 0](int a, int b) { return a - pivot < b - pivot; };
+inline constexpr auto minus_pivot = [pivot = 0](int x) { return x - pivot; };
+static_assert(sizeof(decltype(std::declval<ints&>() | hv::heap_order(less_than_pivot))) ==
+              sizeof(decltype(std::declval<ints&>() | std::views::transform(minus_pivot))));
+
 // D8: the reference type is that of the underlying range.
 static_assert(std::same_as<std::ranges::range_reference_t<view_t>, int&>);
 static_assert(
@@ -57,12 +65,12 @@ template <class R>
 concept accepts_heap_order = requires(R&& r) { std::forward<R>(r) | hv::heap_order; };
 
 static_assert(accepts_heap_order<ints&>);
-static_assert(!accepts_heap_order<std::list<int>&>);               // not random access
+static_assert(!accepts_heap_order<std::list<int>&>); // not random access
 struct not_ordered {
     int x;
 };
 static_assert(!accepts_heap_order<std::vector<not_ordered>&>);
-static_assert(!accepts_heap_order<decltype(std::views::iota(0))>);  // no end
+static_assert(!accepts_heap_order<decltype(std::views::iota(0))>); // no end
 
 // As the standard views: default constructible when the parts are.
 static_assert(std::default_initializable<heap_order::heap_order_view<std::views::all_t<ints>>>);
@@ -98,7 +106,7 @@ void random_heaps() {
         ints sorted = h;
         std::ranges::sort(sorted, std::ranges::greater{});
         CHECK(collect(h | hv::heap_order) == sorted);
-        CHECK(h == before);  // the heap is not modified
+        CHECK(h == before); // the heap is not modified
 
         std::ranges::make_heap(h, std::ranges::greater{});
         std::ranges::sort(sorted);
@@ -142,7 +150,7 @@ void iterating_again() {
 
     auto v = h | hv::heap_order;
     CHECK(collect(v) == sorted);
-    CHECK(collect(v) == sorted);  // D7: every begin() starts from the root
+    CHECK(collect(v) == sorted); // D7: every begin() starts from the root
 
     auto const cv = v;
     CHECK(collect(cv) == sorted);
@@ -150,7 +158,7 @@ void iterating_again() {
     auto first = v.begin();
     auto second = v.begin();
     ++first;
-    CHECK(*first == 8 && *second == 9);  // independent iterators
+    CHECK(*first == 8 && *second == 9); // independent iterators
 }
 
 // A lambda with captures is not assignable, but the view still has to be.
@@ -256,7 +264,7 @@ void composition() {
           ints{9, 8, 7, 6});
     CHECK(collect(h | hv::heap_order | std::views::filter([](int x) { return x % 2 == 1; })) ==
           ints{9, 7, 5, 3, 1});
-    CHECK(collect(ints{9, 7, 8, 3} | hv::heap_order) == ints{9, 8, 7, 3});  // owns a temporary
+    CHECK(collect(ints{9, 7, 8, 3} | hv::heap_order) == ints{9, 8, 7, 3}); // owns a temporary
     CHECK((h | hv::heap_order | std::views::take(3) | std::ranges::to<std::vector>()) ==
           ints{9, 8, 7});
     CHECK(std::ranges::min(h | hv::heap_order | std::views::take(3)) == 7);
@@ -302,7 +310,7 @@ void size_empty_and_base() {
     CHECK(!v.empty());
     CHECK(&v.base().base() == &h);
     CHECK((ints{} | hv::heap_order).empty());
-    CHECK((ints{9, 7, 8} | hv::heap_order).base().base() == ints{9, 7, 8});  // moves the heap out
+    CHECK((ints{9, 7, 8} | hv::heap_order).base().base() == ints{9, 7, 8}); // moves the heap out
 }
 
 // it.base() is the position of the element in the heap.
