@@ -244,6 +244,7 @@ concept priority_queue_like = requires(Q const& q) {
 struct heap_order_fn : std::ranges::range_adaptor_closure<heap_order_fn> {
     template <std::ranges::viewable_range R, typename Compare = std::ranges::less,
               typename Proj = std::identity>
+    requires(!priority_queue_like<R>)
     [[nodiscard]] constexpr auto operator()(R&& r, Compare comp = {}, Proj proj = {}) const
         -> heap_order_view<std::views::all_t<R>, Compare, Proj> {
         return heap_order_view<std::views::all_t<R>, Compare, Proj>(

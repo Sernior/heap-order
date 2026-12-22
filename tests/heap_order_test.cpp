@@ -509,6 +509,24 @@ void queue_of_derived_class() {
     CHECK(collect(hv::heap_order(std::move(q))) == ints{9, 5, 3});
 }
 
+// A queue that is also a range, as suggested on StackOverflow, must still use the comparator of the
+// queue, not the default one of the overload for ranges. As it is a range, the pipe works too.
+struct iterable_queue : std::priority_queue<int, ints, std::greater<>> {
+    [[nodiscard]] auto begin() const { return c.begin(); }
+    [[nodiscard]] auto end() const { return c.end(); }
+};
+
+void queue_that_is_also_a_range() {
+    iterable_queue q;
+    for (int const x : {5, 1, 4, 2, 3, 9, 0})
+        q.push(x);
+    static_assert(std::ranges::viewable_range<iterable_queue&>);
+    ints const ascending{0, 1, 2, 3, 4, 5, 9};
+    CHECK(collect(hv::heap_order(q)) == ascending);
+    CHECK(collect(q | hv::heap_order) == ascending);
+    CHECK(collect(hv::heap_order(std::move(q))) == ascending);
+}
+
 void random_queues() {
     std::mt19937 rng(4);
     for (int t = 0; t < 5000; ++t) {
@@ -565,5 +583,6 @@ int main() {
     queue_replaced_before_begin();
     queue_of_move_only_elements();
     queue_of_derived_class();
+    queue_that_is_also_a_range();
     random_queues();
 }
