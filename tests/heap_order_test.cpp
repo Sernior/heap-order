@@ -343,6 +343,22 @@ void default_comparator_with_projection() {
     CHECK(collect(hv::heap_order(h, {}, std::negate{})) == ints{1, 2, 3});
 }
 
+// C arrays are ranges, as for the standard views. They must not be taken for a comparator, after
+// decaying to a pointer. A function, or a pointer to one, is still a comparator.
+bool greater_function(int lhs, int rhs) { return lhs > rhs; }
+
+void c_arrays() {
+    int heap[]{9, 7, 8, 3, 5};
+    ints const sorted{9, 8, 7, 5, 3};
+    CHECK(collect(heap | hv::heap_order) == sorted);
+    CHECK(collect(hv::heap_order(heap)) == sorted);
+    CHECK(collect(hv::heap_order(heap, std::ranges::less{})) == sorted);
+
+    int min_heap[]{1, 3, 2};
+    CHECK(collect(min_heap | hv::heap_order(greater_function)) == ints{1, 2, 3});
+    CHECK(collect(min_heap | hv::heap_order(&greater_function)) == ints{1, 2, 3});
+}
+
 // Two adaptors can be joined before there is a heap.
 void adaptor_composition() {
     auto const top3 = hv::heap_order | std::views::take(3);
@@ -383,7 +399,7 @@ concept accepts_queue = requires(Q&& q) { hv::heap_order(std::forward<Q>(q)); };
 static_assert(accepts_queue<queue&>);
 static_assert(accepts_queue<queue const&>);
 static_assert(accepts_queue<queue>);
-static_assert(!accepts_queue<queue const>);  // can be neither moved from nor referred to
+static_assert(!accepts_queue<queue const>); // can be neither moved from nor referred to
 
 template <class Q>
 using queue_view_t = decltype(hv::heap_order(std::declval<Q>()));
@@ -391,7 +407,7 @@ using queue_view_t = decltype(hv::heap_order(std::declval<Q>()));
 static_assert(std::ranges::view<queue_view_t<queue&>>);
 static_assert(std::ranges::view<queue_view_t<queue>>);
 static_assert(std::copyable<queue_view_t<queue&>>);
-static_assert(!std::copyable<queue_view_t<queue>>);  // D10: owns the elements
+static_assert(!std::copyable<queue_view_t<queue>>); // D10: owns the elements
 
 // D9: the elements are const, as in top(), because modifying them could break the queue. When the
 // view owns them there is no queue anymore, and they are those of any other range.
@@ -409,10 +425,10 @@ void queue_by_reference() {
     queue q = make_queue();
     auto v = hv::heap_order(q);
     CHECK(collect(v | std::views::take(3)) == ints{9, 8, 7});
-    CHECK(q.size() == 5 && q.top() == 9);  // the queue is not modified
-    CHECK(&*v.begin() == &q.top());        // and its elements are not copied
+    CHECK(q.size() == 5 && q.top() == 9); // the queue is not modified
+    CHECK(&*v.begin() == &q.top()); // and its elements are not copied
 
-    q.push(10);  // D3
+    q.push(10); // D3
     CHECK(collect(v) == ints{10, 9, 8, 7, 5, 3});
 
     queue const& cq = q;
@@ -486,7 +502,7 @@ void queue_of_move_only_elements() {
     CHECK((*hv::heap_order(q).begin()).value == 9);
 
     auto v = hv::heap_order(std::move(q));
-    CHECK(&*v.begin() == top);  // the container is moved, not its elements
+    CHECK(&*v.begin() == top); // the container is moved, not its elements
     ints values;
     for (move_only const& x : v)
         values.push_back(x.value);
@@ -565,6 +581,7 @@ int main() {
     comparator_by_reference();
     comparator_is_not_copied();
     adaptor_composition();
+    c_arrays();
     elements_by_value();
     end_of_another_type();
     range_not_const_iterable();

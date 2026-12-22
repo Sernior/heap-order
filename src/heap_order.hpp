@@ -254,8 +254,9 @@ struct heap_order_fn : std::ranges::range_adaptor_closure<heap_order_fn> {
     // heap_order(comp, proj)
     template <typename Compare = std::ranges::less, typename Proj = std::identity>
     requires(!std::ranges::range<Compare> && !priority_queue_like<Compare>)
-    [[nodiscard]] constexpr auto operator()(Compare comp, Proj proj = {}) const {
-        return heap_order_closure<Compare, Proj>(std::move(comp), std::move(proj));
+    [[nodiscard]] constexpr auto operator()(Compare&& comp, Proj&& proj = {}) const {
+        return heap_order_closure<std::decay_t<Compare>, std::decay_t<Proj>>(
+            std::forward<Compare>(comp), std::forward<Proj>(proj));
     }
 
     template <typename T, typename Container, typename Compare>
