@@ -42,20 +42,10 @@ inline vector<int> returnkElements(vector<int> const& arr, ptrdiff_t k) {
         frontier.pop();
         ptrdiff_t const nextLeft = 2 * currentIndex + 1;
         ptrdiff_t const nextRight = 2 * currentIndex + 2;
-        if (inBound(nextLeft) && inBound(nextRight)) {
-
-            // this If will at best skip one final push to the frontier so can be removed for
-            // simplicity.
-            if (std::ssize(result) == k - 1) {
-                ptrdiff_t const nextIndex = arr[nextLeft] > arr[nextRight] ? nextLeft : nextRight;
-                frontier.push(nextIndex);
-                continue;
-            }
+        if (inBound(nextLeft))
             frontier.push(nextLeft);
+        if (inBound(nextRight))
             frontier.push(nextRight);
-        } else if (inBound(nextLeft)) {
-            frontier.push(nextLeft);
-        }
     }
     return result;
 }
