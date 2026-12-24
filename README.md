@@ -43,7 +43,8 @@ hop::views::heap_order(queue)                     // a std::priority_queue, read
 ```
 
 The range must be a heap when iteration starts, built with the same comparator and projection; otherwise the
-behavior is undefined. Modifying the heap during iteration is undefined behavior too.
+behavior is undefined. Changing an element in a way that changes a comparison, or moving elements, makes the
+existing iterators unusable.
 
 ## Performance
 
@@ -66,7 +67,7 @@ When k is a large part of n, sorting a copy is faster.
 Tested with GCC 14, GCC 15 and Clang 22 (libstdc++ and libc++).
 
 ```sh
-cmake --preset gcc            # or clang-libcxx, clang-tidy
+cmake --preset gcc            # or gcc-14, clang-libcxx, clang-tidy
 cmake --build --preset gcc
 ctest --preset gcc
 ```

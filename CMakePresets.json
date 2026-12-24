@@ -14,6 +14,11 @@
       "cacheVariables": { "CMAKE_CXX_COMPILER": "g++-15", "HEAP_ORDER_SANITIZE": "ON" }
     },
     {
+      "name": "gcc-14",
+      "inherits": "base",
+      "cacheVariables": { "CMAKE_CXX_COMPILER": "g++-14", "HEAP_ORDER_SANITIZE": "ON" }
+    },
+    {
       "name": "clang-libcxx",
       "inherits": "base",
       "cacheVariables": {
@@ -53,6 +58,7 @@
   ],
   "buildPresets": [
     { "name": "gcc",          "configurePreset": "gcc" },
+    { "name": "gcc-14",       "configurePreset": "gcc-14" },
     { "name": "clang-libcxx", "configurePreset": "clang-libcxx" },
     { "name": "clang-tidy",   "configurePreset": "clang-tidy" },
     {
@@ -68,6 +74,7 @@
   ],
   "testPresets": [
     { "name": "gcc",          "configurePreset": "gcc",          "output": { "outputOnFailure": true } },
+    { "name": "gcc-14",       "configurePreset": "gcc-14",       "output": { "outputOnFailure": true } },
     { "name": "clang-libcxx", "configurePreset": "clang-libcxx", "output": { "outputOnFailure": true } }
   ]
 }
