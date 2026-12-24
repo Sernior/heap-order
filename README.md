@@ -60,7 +60,7 @@ Median time in microseconds for the k largest of n `int` (GCC 15 `-O3`, Ryzen 5 
 | 10,000,000 | 1,000 | 21 | 57 | 18,076 | 36,740 | 1,919 | 17,017 |
 | 10,000,000 | 100,000 | 10,764 | 5,781 | 24,422 | 40,454 | 6,969 | 60,098 |
 
-When k is a large part of n, sorting a copy is faster.
+For larger k, `partial_sort_copy` and `pop_heap` followed by `push_heap` are faster.
 
 ## Building the tests
 
