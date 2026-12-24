@@ -81,6 +81,19 @@ struct copy_and_nth_element {
     }
 };
 
+struct copy_and_partial_sort {
+    static constexpr char const* name = "copy + partial_sort";
+
+    template <class T>
+    void operator()(std::vector<T>& heap, std::ptrdiff_t k, auto visit) const {
+        std::vector<T> copy = heap;
+        auto const kth = copy.begin() + k;
+        std::ranges::partial_sort(copy, kth, std::ranges::greater{});
+        for (T const& x : std::ranges::subrange(copy.begin(), kth))
+            visit(x);
+    }
+};
+
 struct partial_sort_copy {
     static constexpr char const* name = "partial_sort_copy";
 
@@ -199,8 +212,9 @@ void table(char const* title, auto make_element, std::vector<std::ptrdiff_t> con
 template <class T>
 void table_of_all_ways(char const* title, auto make_element,
                        std::vector<std::ptrdiff_t> const& sizes) {
-    table<T, use_heap_order, copy_and_pop_heap, copy_and_nth_element, partial_sort_copy,
-          partial_sort_copy_of_pointers, pop_and_push_back>(title, make_element, sizes);
+    table<T, use_heap_order, copy_and_pop_heap, copy_and_partial_sort, copy_and_nth_element,
+          partial_sort_copy, partial_sort_copy_of_pointers, pop_and_push_back>(title, make_element,
+                                                                               sizes);
 }
 
 } // namespace

@@ -50,14 +50,14 @@ behavior is undefined. Modifying the heap during iteration is undefined behavior
 Median time in microseconds for the k largest of n `int` (GCC 15 `-O3`, Ryzen 5 7600X, December 2026,
 [benchmarks/heap_order_benchmark.cpp](benchmarks/heap_order_benchmark.cpp)):
 
-| n | k | `heap_order` | `partial_sort_copy` | copy + `pop_heap` | `pop_heap`, then `push_heap` back (modifies the heap) |
-|---:|---:|---:|---:|---:|---:|
-| 100,000 | 10 | 0.11 | 18 | 5.8 | 0.38 |
-| 100,000 | 1,000 | 21 | 37 | 35 | 36 |
-| 100,000 | 10,000 | 490 | 270 | 324 | 359 |
-| 10,000,000 | 10 | 0.10 | 1,934 | 16,509 | 0.58 |
-| 10,000,000 | 1,000 | 21 | 1,939 | 17,130 | 56 |
-| 10,000,000 | 100,000 | 10,768 | 6,954 | 48,041 | 5,588 |
+| n | k | `heap_order` | `pop_heap`, then `push_heap` back (modifies the heap) | copy + `partial_sort` | copy + `nth_element` + `sort` | `partial_sort_copy` | copy + `pop_heap` |
+|---:|---:|---:|---:|---:|---:|---:|---:|
+| 100,000 | 10 | 0.10 | 0.40 | 25 | 47 | 18 | 5.7 |
+| 100,000 | 1,000 | 21 | 37 | 43 | 52 | 37 | 35 |
+| 100,000 | 10,000 | 465 | 371 | 290 | 466 | 270 | 327 |
+| 10,000,000 | 10 | 0.10 | 0.59 | 17,482 | 37,125 | 1,910 | 16,141 |
+| 10,000,000 | 1,000 | 21 | 57 | 18,076 | 36,740 | 1,919 | 17,017 |
+| 10,000,000 | 100,000 | 10,764 | 5,781 | 24,422 | 40,454 | 6,969 | 60,098 |
 
 When k is a large part of n, sorting a copy is faster.
 
