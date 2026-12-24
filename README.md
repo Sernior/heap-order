@@ -11,7 +11,7 @@ for (int x : heap | hop::views::heap_order | std::views::take(3))
     std::print("{} ", x);  // 9 8 7, and heap is unchanged
 ```
 
-Try it on Compiler Explorer: <https://godbolt.org/z/zefdvP5oh>
+Try it on Compiler Explorer: <https://godbolt.org/z/Yvsxfr1Pn>
 
 ## Why
 
